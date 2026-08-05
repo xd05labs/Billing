@@ -234,12 +234,14 @@ export async function PATCH(request: Request) {
     if (paidNow > 0) {
       await appendPaymentHistory(user, bill, paidNow, `payment:${crypto.randomUUID()}`);
     }
+    const balanceLeft = Math.max(0, bill.finalAmount - bill.paidAmount);
+    const paymentPosition = balanceLeft === 0 ? "Fully paid" : `Part-paid · ₹${balanceLeft.toFixed(2)} outstanding`;
     await appendAudit(
       user,
       "PAYMENT_AMOUNT_CHANGED",
       "bill",
       String(bill.id),
-      `${bill.serialNumber} paid ₹${paidNow.toFixed(2)} now; ₹${bill.paidAmount.toFixed(2)} paid in total and ₹${Math.max(0, bill.finalAmount - bill.paidAmount).toFixed(2)} outstanding · GST ${bill.gstPercent}% · TDS ₹${bill.tdsAmount.toFixed(2)}`,
+      `${bill.serialNumber} · ${paymentPosition} · ₹${paidNow.toFixed(2)} paid now · ₹${bill.paidAmount.toFixed(2)} paid in total · GST ${bill.gstPercent}% · TDS ₹${bill.tdsAmount.toFixed(2)}`,
     );
     return Response.json({ bill });
   } catch (error) {

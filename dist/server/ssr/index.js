@@ -11629,7 +11629,7 @@ function createFromReadableStream(stream, options = {}) {
 //#region \0virtual:vite-rsc/client-references
 var client_references_default = {
 	"07a7623dd3f9": async () => {
-		const m = await import("./assets/page-BmJ78Euv.js");
+		const m = await import("./assets/page-C5Xf9t_E.js");
 		return { get "default"() {
 			return m["default"];
 		} };
@@ -11675,7 +11675,7 @@ var client_references_default = {
 		};
 	},
 	"fff9f46102c7": async () => {
-		const m = await import("./assets/BillingApp-CIrXmHBa.js");
+		const m = await import("./assets/BillingApp-BgXOvzSy.js");
 		return { get "default"() {
 			return m["default"];
 		} };

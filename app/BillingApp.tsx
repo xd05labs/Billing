@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Activity, BadgeIndianRupee, BookOpen, CalendarDays, Check, ChevronDown, CircleAlert, Clock3,
+  Activity, BadgeIndianRupee, BookOpen, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3,
   Download, FilePlus2, FileSpreadsheet, FileText, Filter, Fingerprint,
   History, LayoutDashboard, LockKeyhole, LogOut, Menu, Pencil, Plus, Printer, ReceiptIndianRupee,
   RefreshCw, Save, Search, ShieldCheck, Trash2, TrendingUp, TriangleAlert, UserCog, Users, WalletCards, X,
@@ -24,7 +24,6 @@ type BillDraft = {
 };
 type PaymentUpdateInput = {
   paidAmount: number; paymentMethod: PaymentMethod; paymentMethodOther: string; chequeNumber: string; chequeDate: string;
-  gstNumber: string; gstPercent: number; tdsType: TdsType; tdsInput: number;
 };
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
@@ -225,28 +224,91 @@ function MetricCard({ label, value, detail, icon: Icon, tone }: {
 function Filters({ filters, setFilters, bills, compact = false }: {
   filters: FilterState; setFilters: (value: FilterState) => void; bills: Bill[]; compact?: boolean;
 }) {
+  const [dateOpen, setDateOpen] = useState(false);
   const categories = [...new Set(bills.map((bill) => bill.category))].sort();
   const areas = [...new Set(bills.map((bill) => bill.area))].sort();
-  const years = [...new Set(bills.map((bill) => bill.date.slice(0, 4)))].sort().reverse();
   const update = <K extends keyof FilterState>(key: K, value: FilterState[K]) => setFilters({ ...filters, [key]: value });
   const hasFilters = Boolean(filters.search || filters.status !== "All" || filters.category || filters.area || filters.month || filters.year || filters.date || filters.sort !== "newest");
   const monthName = filters.month
     ? new Date(2024, Number(filters.month) - 1).toLocaleString("en", { month: "long" })
-    : "All months";
-  return (
+    : "";
+  const dateSummary = filters.date
+    ? dateLabel(filters.date)
+    : filters.month || filters.year
+      ? [monthName || "All months", filters.year || "All years"].join(" · ")
+      : "Choose date";
+  return <>
     <div className={`filters ${compact ? "compact" : ""}`}>
       <label className="search-field"><Search size={17} /><input aria-label="Search bills" placeholder="Search party, bill or item…" value={filters.search} onChange={(e) => update("search", e.target.value)} /></label>
-      <label className="filter-select"><span>Status</span><strong>{filters.status === "All" ? "All statuses" : filters.status === "Partial" ? "Part-paid" : filters.status}</strong><select aria-label="Filter by status" value={filters.status} onChange={(e) => update("status", e.target.value as FilterState["status"])}><option>All</option><option>Paid</option><option value="Partial">Part-paid</option><option>Due</option></select><ChevronDown size={14} /></label>
+      <label className="filter-select"><span>Status</span><strong>{filters.status === "All" ? "All statuses" : filters.status === "Partial" ? "Part-paid" : filters.status}</strong><select aria-label="Filter by status" value={filters.status} onChange={(e) => update("status", e.target.value as FilterState["status"])}><option>All</option>{!compact && <option>Paid</option>}<option value="Partial">Part-paid</option><option>Due</option></select><ChevronDown size={14} /></label>
       {!compact && <>
-        <label className="filter-select date-filter"><span>Date</span><input aria-label="Filter by exact date" type="date" value={filters.date} onChange={(e) => update("date", e.target.value)} /></label>
-        <label className="filter-select"><span>Month</span><strong>{monthName}</strong><select aria-label="Filter by month" value={filters.month} onChange={(e) => update("month", e.target.value)}><option value="">All months</option>{Array.from({ length: 12 }, (_, index) => <option key={index} value={String(index + 1).padStart(2, "0")}>{new Date(2024, index).toLocaleString("en", { month: "long" })}</option>)}</select><ChevronDown size={14} /></label>
-        <label className="filter-select"><span>Year</span><strong>{filters.year || "All years"}</strong><select aria-label="Filter by year" value={filters.year} onChange={(e) => update("year", e.target.value)}><option value="">All years</option>{years.map((year) => <option key={year}>{year}</option>)}</select><ChevronDown size={14} /></label>
+        <button type="button" className={`filter-select filter-date-dropdown ${dateOpen ? "open" : ""}`} aria-label="Choose billing date" aria-expanded={dateOpen} onClick={() => setDateOpen((current) => !current)}><strong>{dateSummary}</strong><ChevronDown size={14} /></button>
         <label className="filter-select"><span>Category</span><strong>{filters.category || (categories.length ? "All categories" : "No categories")}</strong><select aria-label="Filter by category" value={filters.category} onChange={(e) => update("category", e.target.value)}><option value="">{categories.length ? "All categories" : "No categories"}</option>{categories.map((category) => <option key={category}>{category}</option>)}</select><ChevronDown size={14} /></label>
         <label className="filter-select"><span>Area</span><strong>{filters.area || (areas.length ? "All areas" : "No areas")}</strong><select aria-label="Filter by area" value={filters.area} onChange={(e) => update("area", e.target.value)}><option value="">{areas.length ? "All areas" : "No areas"}</option>{areas.map((area) => <option key={area}>{area}</option>)}</select><ChevronDown size={14} /></label>
       </>}
       <label className="filter-select order-filter"><span>Order</span><strong>{filters.sort === "newest" ? "New to old" : "Old to new"}</strong><select aria-label="Sort bills" value={filters.sort} onChange={(e) => update("sort", e.target.value as FilterState["sort"])}><option value="newest">New to old</option><option value="oldest">Old to new</option></select><ChevronDown size={14} /></label>
-      {hasFilters && <button className="clear-filter" onClick={() => setFilters(defaultFilters)}><X size={15} />Clear</button>}
+      {hasFilters && <button className="clear-filter" onClick={() => { setFilters(defaultFilters); setDateOpen(false); }}><X size={15} />Clear</button>}
     </div>
+    {!compact && dateOpen && <BillingActivityCalendar bills={bills} filters={filters} onChange={setFilters} onDateSelected={() => setDateOpen(false)} />}
+  </>;
+}
+
+function BillingActivityCalendar({ bills, filters, onChange, onDateSelected }: {
+  bills: Bill[]; filters: FilterState; onChange: (value: FilterState) => void; onDateSelected: () => void;
+}) {
+  const initialMonth = filters.date
+    ? filters.date.slice(0, 7)
+    : `${filters.year || today.slice(0, 4)}-${filters.month || today.slice(5, 7)}`;
+  const [visibleMonth, setVisibleMonth] = useState(initialMonth);
+  const [year, month] = visibleMonth.split("-").map(Number);
+  const firstDayOffset = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const billCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    bills.forEach((bill) => counts.set(bill.date.slice(0, 10), (counts.get(bill.date.slice(0, 10)) ?? 0) + 1));
+    return counts;
+  }, [bills]);
+  const calendarYears = [...new Set([
+    String(new Date().getFullYear()),
+    String(year),
+    ...bills.map((bill) => bill.date.slice(0, 4)),
+  ])].sort().reverse();
+  const monthLabel = new Date(year, month - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" });
+  function moveMonth(offset: number) {
+    const next = new Date(year, month - 1 + offset, 1);
+    setVisibleMonth(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`);
+  }
+  function changeMonth(value: string) {
+    if (value) setVisibleMonth(`${year}-${value}`);
+    onChange({ ...filters, date: "", month: value });
+  }
+  function changeYear(value: string) {
+    if (value) setVisibleMonth(`${value}-${String(month).padStart(2, "0")}`);
+    onChange({ ...filters, date: "", year: value });
+  }
+  function selectDate(date: string) {
+    onChange({ ...filters, date, month: "", year: "" });
+    onDateSelected();
+  }
+  return (
+    <section className="panel billing-calendar">
+      <header><div><p className="eyebrow">BILL CREATION DATES</p><h2>{monthLabel}</h2><small>Green dates contain bills; gray dates have no billing activity.</small></div><div><button aria-label="Previous month" onClick={() => moveMonth(-1)}><ChevronLeft size={17} /></button><button aria-label="Next month" onClick={() => moveMonth(1)}><ChevronRight size={17} /></button></div></header>
+      <div className="calendar-controls">
+        <label className="calendar-select"><span>Month</span><select aria-label="Filter bills by month" value={filters.month} onChange={(event) => changeMonth(event.target.value)}><option value="">All months</option>{Array.from({ length: 12 }, (_, index) => <option key={index} value={String(index + 1).padStart(2, "0")}>{new Date(2024, index).toLocaleString("en", { month: "long" })}</option>)}</select><ChevronDown size={14} /></label>
+        <label className="calendar-select"><span>Year</span><select aria-label="Filter bills by year" value={filters.year} onChange={(event) => changeYear(event.target.value)}><option value="">All years</option>{calendarYears.map((calendarYear) => <option key={calendarYear}>{calendarYear}</option>)}</select><ChevronDown size={14} /></label>
+        <div className="calendar-actions">
+          <button type="button" className="calendar-action" onClick={() => selectDate(today)}><CalendarDays size={14} />Today</button>
+          <button type="button" className="calendar-action" onClick={() => onChange({ ...filters, date: "", month: "", year: "" })}><X size={14} />Show all dates</button>
+        </div>
+      </div>
+      <div className="calendar-weekdays">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <span key={day}>{day}</span>)}</div>
+      <div className="calendar-days">{Array.from({ length: firstDayOffset }, (_, index) => <i key={`blank-${index}`} />)}{Array.from({ length: daysInMonth }, (_, index) => {
+        const day = index + 1;
+        const date = `${visibleMonth}-${String(day).padStart(2, "0")}`;
+        const count = billCounts.get(date) ?? 0;
+        return <button key={date} className={`${count ? "has-bills" : "no-bills"} ${filters.date === date ? "selected" : ""}`} aria-label={`${date}: ${count ? `${count} ${count === 1 ? "bill" : "bills"}` : "no bills"}`} onClick={() => selectDate(date)}><strong>{day}</strong><small>{count ? count : "—"}</small></button>;
+      })}</div>
+    </section>
   );
 }
 
@@ -382,10 +444,10 @@ function paymentHistoryTotals(payments: PaymentHistory[]) {
   }), { payable: 0, paid: 0, left: 0 });
 }
 
-function PaymentHistoryView({ payments }: { payments: PaymentHistory[] }) {
+function PaymentHistoryView({ payments, bills }: { payments: PaymentHistory[]; bills: Bill[] }) {
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
-  const filtered = useMemo(() => payments.filter((payment) => !normalizedQuery || [
+  const filteredPayments = useMemo(() => payments.filter((payment) => !normalizedQuery || [
     payment.partyName,
     payment.majorItem,
     payment.billNumber,
@@ -394,14 +456,27 @@ function PaymentHistoryView({ payments }: { payments: PaymentHistory[] }) {
     payment.paymentMethodOther,
     payment.paymentDate,
   ].some((value) => value.toLowerCase().includes(normalizedQuery))), [payments, normalizedQuery]);
+  const matchingPaymentBillIds = useMemo(() => new Set(filteredPayments.map((payment) => payment.billId)), [filteredPayments]);
+  const filteredBills = useMemo(() => bills.filter((bill) => !normalizedQuery || matchingPaymentBillIds.has(bill.id) || [
+    bill.partyName, bill.majorItem, bill.billNumber, bill.serialNumber, bill.category, bill.area, bill.date,
+  ].some((value) => value.toLowerCase().includes(normalizedQuery))), [bills, matchingPaymentBillIds, normalizedQuery]);
+  const paymentsByBill = useMemo(() => {
+    const grouped = new Map<number, PaymentHistory[]>();
+    payments.forEach((payment) => grouped.set(payment.billId, [...(grouped.get(payment.billId) ?? []), payment]));
+    return grouped;
+  }, [payments]);
   const partyGroups = useMemo(() => {
     const groups = new Map<string, PaymentHistory[]>();
-    filtered.forEach((payment) => groups.set(payment.partyName, [...(groups.get(payment.partyName) ?? []), payment]));
+    filteredPayments.forEach((payment) => groups.set(payment.partyName, [...(groups.get(payment.partyName) ?? []), payment]));
     return [...groups.entries()].sort(([, left], [, right]) =>
       (right[0]?.paymentDate ?? "").localeCompare(left[0]?.paymentDate ?? ""));
-  }, [filtered]);
-  const historyTotals = useMemo(() => paymentHistoryTotals(filtered), [filtered]);
-  const latestPayment = filtered[0];
+  }, [filteredPayments]);
+  const historyTotals = useMemo(() => filteredBills.reduce((totals, bill) => ({
+    payable: totals.payable + bill.finalAmount,
+    paid: totals.paid + Math.min(bill.finalAmount, bill.paidAmount),
+    left: totals.left + outstandingAmount(bill),
+  }), { payable: 0, paid: 0, left: 0 }), [filteredBills]);
+  const latestPayment = filteredPayments[0];
 
   return (
     <div className="page-content payment-history-layout">
@@ -409,7 +484,7 @@ function PaymentHistoryView({ payments }: { payments: PaymentHistory[] }) {
         <article><span><ReceiptIndianRupee size={19} /></span><div><small>Total amount to be paid</small><strong>{inr.format(historyTotals.payable)}</strong></div></article>
         <article><span><BadgeIndianRupee size={19} /></span><div><small>Total amount paid</small><strong>{inr.format(historyTotals.paid)}</strong></div></article>
         <article><span><Clock3 size={19} /></span><div><small>Total left amount</small><strong>{inr.format(historyTotals.left)}</strong></div></article>
-        <article><span><History size={19} /></span><div><small>Payment entries</small><strong>{filtered.length}</strong></div></article>
+        <article><span><History size={19} /></span><div><small>Bills tracked</small><strong>{filteredBills.length}</strong></div></article>
       </section>
 
       <section className="panel history-toolbar">
@@ -417,7 +492,15 @@ function PaymentHistoryView({ payments }: { payments: PaymentHistory[] }) {
         <span>{partyGroups.length} {partyGroups.length === 1 ? "party" : "parties"}{latestPayment ? ` · Last paid ${dateLabel(latestPayment.paymentDate)}` : ""}</span>
       </section>
 
-      {partyGroups.length ? <div className="history-party-list">{partyGroups.map(([partyName, partyPayments]) => {
+      <section className="panel history-bill-register">
+        <div className="panel-heading"><div><p className="eyebrow">ALL BILL ACTIVITY</p><h2>Complete bill register</h2></div><span>{filteredBills.length} bills · {filteredPayments.length} payment entries</span></div>
+        {filteredBills.length ? <div className="table-wrap"><table className="history-bills-table"><thead><tr><th>Created</th><th>Party &amp; item</th><th>Bill reference</th><th>Final amount</th><th>Paid / balance</th><th>Status</th><th>Activity</th></tr></thead><tbody>{filteredBills.map((bill) => {
+          const billPayments = paymentsByBill.get(bill.id) ?? [];
+          return <tr key={bill.id}><td><strong>{dateLabel(bill.date)}</strong><small>{dateTimeLabel(bill.createdAt)}</small></td><td><strong>{bill.partyName}</strong><small>{bill.majorItem}</small></td><td><strong>{bill.billNumber}</strong><small>{bill.serialNumber}</small></td><td><strong>{inr.format(bill.finalAmount)}</strong></td><td><strong>{inr.format(bill.paidAmount)} paid</strong><small>{inr.format(outstandingAmount(bill))} balance</small></td><td><StatusPill status={billPaymentState(bill)} /></td><td><strong>Bill created</strong><small>{billPayments.length ? `${billPayments.length} payment ${billPayments.length === 1 ? "entry" : "entries"}` : "No payments yet"}</small></td></tr>;
+        })}</tbody></table></div> : <div className="history-register-empty">No bills match this search.</div>}
+      </section>
+
+      {partyGroups.length ? <div className="history-party-list"><div className="history-section-label"><p className="eyebrow">PAYMENT ACTIVITY</p><span>Every full and part payment</span></div>{partyGroups.map(([partyName, partyPayments]) => {
         const partyTotals = paymentHistoryTotals(partyPayments);
         const items = new Set(partyPayments.map((payment) => payment.majorItem)).size;
         return <section className="panel history-party" key={partyName}>
@@ -442,7 +525,7 @@ function PaymentHistoryView({ payments }: { payments: PaymentHistory[] }) {
             </tr>)}</tbody>
           </table></div>
         </section>;
-      })}</div> : <section className="panel overview-empty"><span className="overview-empty-icon"><History size={30} /></span><p className="eyebrow">PAYMENT HISTORY</p><h2>{payments.length ? "No matching payments" : "No payments recorded yet"}</h2><p>{payments.length ? "Try another party, item, bill number, method or date." : "Payment details will appear here when a bill is paid in full or in parts."}</p></section>}
+      })}</div> : <section className="panel history-payment-empty"><History size={24} /><div><strong>{payments.length ? "No matching payment activity" : "No payments recorded yet"}</strong><small>Every bill remains listed above, including unpaid bills.</small></div></section>}
     </div>
   );
 }
@@ -655,29 +738,18 @@ function PaymentUpdateDialog({ bill, busy, onClose, onSave }: {
   const [paymentMethodOther, setPaymentMethodOther] = useState(bill.paymentMethodOther);
   const [chequeNumber, setChequeNumber] = useState(bill.chequeNumber);
   const [chequeDate, setChequeDate] = useState(bill.chequeDate || today);
-  const [gstNumber, setGstNumber] = useState(bill.gstNumber);
-  const [gstPercent, setGstPercent] = useState(bill.gstPercent);
-  const [tdsType, setTdsType] = useState<TdsType>(bill.tdsType);
-  const [tdsInput, setTdsInput] = useState(bill.tdsInput ? String(bill.tdsInput) : "");
-  const parsedTdsInput = Number(tdsInput || 0);
-  const validTdsInput = Number.isFinite(parsedTdsInput) && parsedTdsInput >= 0;
-  const gstAmount = Math.round(bill.basePrice * gstPercent) / 100;
-  const tdsAmount = validTdsInput ? (tdsType === "percent" ? Math.round(bill.basePrice * parsedTdsInput) / 100 : parsedTdsInput) : 0;
-  const updatedFinalAmount = Math.max(0, Math.round((bill.basePrice + gstAmount - tdsAmount) * 100) / 100);
-  const remaining = Math.max(0, updatedFinalAmount - bill.paidAmount);
+  const remaining = outstandingAmount(bill);
   const amountNow = Math.max(0, Number(paymentNow) || 0);
   const totalPaid = bill.paidAmount + amountNow;
-  const leftAfter = Math.max(0, updatedFinalAmount - totalPaid);
-  const taxChanged = gstNumber.trim() !== bill.gstNumber || gstPercent !== bill.gstPercent || tdsType !== bill.tdsType || parsedTdsInput !== bill.tdsInput;
-  const totalBelowPaid = updatedFinalAmount < bill.paidAmount;
-  const invalid = !validTdsInput || totalBelowPaid || amountNow > remaining || (paymentMethod === "Other" && !paymentMethodOther.trim());
+  const leftAfter = Math.max(0, bill.finalAmount - totalPaid);
+  const invalid = amountNow > remaining || (paymentMethod === "Other" && !paymentMethodOther.trim());
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Update payment for ${bill.serialNumber}`}>
       <div className="payment-dialog">
         <div className="dialog-header"><div><p className="eyebrow">RECORD PAYMENT</p><h2>{bill.serialNumber} · {bill.partyName}</h2></div><button className="icon-button" aria-label="Close payment dialog" onClick={onClose}><X size={18} /></button></div>
         <div className="payment-accounting-grid">
-          <span><small>Updated bill total</small><strong>{inr.format(updatedFinalAmount)}</strong></span>
+          <span><small>Bill total</small><strong>{inr.format(bill.finalAmount)}</strong></span>
           <span><small>Previously sent</small><strong>{inr.format(bill.paidAmount)}</strong></span>
           <span className="outstanding"><small>Currently left</small><strong>{inr.format(remaining)}</strong></span>
         </div>
@@ -691,16 +763,9 @@ function PaymentUpdateDialog({ bill, busy, onClose, onSave }: {
           {paymentMethod === "Other" && <label>Another method *<input value={paymentMethodOther} onChange={(event) => setPaymentMethodOther(event.target.value)} /></label>}
           {paymentMethod === "Cheque" && <label>Cheque number<input value={chequeNumber} onChange={(event) => setChequeNumber(event.target.value)} /></label>}
           <label>Payment date<input type="date" value={chequeDate} onChange={(event) => setChequeDate(event.target.value)} /></label>
-          <div className="payment-tax-heading"><strong>Optional tax details</strong><small>Add or correct missing GST and TDS information before saving.</small></div>
-          <label className="span-2">GST number (optional)<input placeholder="Enter GSTIN if available" value={gstNumber} onChange={(event) => setGstNumber(event.target.value.toUpperCase())} /></label>
-          <label>GST rate (optional)<select value={gstPercent} onChange={(event) => setGstPercent(Number(event.target.value))}><option value="0">No GST</option><option value="5">5%</option><option value="18">18%</option><option value="40">40%</option></select></label>
-          <label>TDS method (optional)<select value={tdsType} onChange={(event) => setTdsType(event.target.value as TdsType)}><option value="percent">Percentage of base</option><option value="amount">Manual amount</option></select></label>
-          <label className="span-2">TDS {tdsType === "percent" ? "(%)" : "(₹)"} (optional)<input type="number" min="0" step="0.01" placeholder="0" value={tdsInput} onChange={(event) => setTdsInput(event.target.value)} /></label>
         </div>
         {amountNow > remaining && <div className="form-error"><CircleAlert size={16} />Payment cannot exceed the outstanding balance.</div>}
-        {!validTdsInput && <div className="form-error"><CircleAlert size={16} />Enter a valid non-negative TDS value.</div>}
-        {totalBelowPaid && <div className="form-error"><CircleAlert size={16} />Tax changes cannot reduce the bill total below the amount already paid.</div>}
-        <div className="payment-dialog-actions"><button className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={busy || invalid || (amountNow <= 0 && !taxChanged)} onClick={() => onSave({ paidAmount: totalPaid, paymentMethod, paymentMethodOther, chequeNumber, chequeDate, gstNumber, gstPercent, tdsType, tdsInput: parsedTdsInput })}>{busy ? <RefreshCw className="spin" size={17} /> : <WalletCards size={17} />}{busy ? "Saving…" : amountNow <= 0 ? "Save tax details" : leftAfter ? "Record part payment" : "Mark fully paid"}</button></div>
+        <div className="payment-dialog-actions"><button className="secondary-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={busy || invalid || amountNow <= 0} onClick={() => onSave({ paidAmount: totalPaid, paymentMethod, paymentMethodOther, chequeNumber, chequeDate })}>{busy ? <RefreshCw className="spin" size={17} /> : <WalletCards size={17} />}{busy ? "Saving…" : leftAfter ? "Record part payment" : "Mark fully paid"}</button></div>
       </div>
     </div>
   );
@@ -762,7 +827,9 @@ export default function BillingApp() {
     const due = filteredBills.reduce((sum, bill) => sum + outstandingAmount(bill), 0);
     return { total, paid, due, count: filteredBills.length };
   }, [filteredBills]);
-  const selectedBills = useMemo(() => data?.bills.filter((bill) => selectedBillIds.has(bill.id)) ?? [], [data, selectedBillIds]);
+  const activeLedgerBills = useMemo(() => filteredBills.filter((bill) => outstandingAmount(bill) > 0), [filteredBills]);
+  const selectedLedgerBills = useMemo(() => activeLedgerBills.filter((bill) => selectedBillIds.has(bill.id)), [activeLedgerBills, selectedBillIds]);
+  const exportBills = view === "ledger" ? activeLedgerBills : filteredBills;
   const partyGstNumbers = useMemo(() => {
     const gstByParty = new Map<string, string>();
     data?.bills.forEach((bill) => {
@@ -820,13 +887,9 @@ export default function BillingApp() {
       const result = (await response.json()) as { bill?: Bill; error?: string };
       if (!response.ok || !result.bill) throw new Error(result.error ?? "Unable to record payment.");
       const paidNow = Math.max(0, result.bill.paidAmount - paymentTarget.paidAmount);
-      const taxChanged = result.bill.gstNumber !== paymentTarget.gstNumber || result.bill.gstPercent !== paymentTarget.gstPercent
-        || result.bill.tdsType !== paymentTarget.tdsType || result.bill.tdsInput !== paymentTarget.tdsInput;
       setPaymentTarget(null);
       await loadData();
-      setToast(paidNow > 0
-        ? `${inr.format(paidNow)} paid for ${result.bill.serialNumber}; ${inr.format(outstandingAmount(result.bill))} left${taxChanged ? " · tax details updated" : ""}`
-        : `Tax details updated for ${result.bill.serialNumber}; total ${inr.format(result.bill.finalAmount)}`);
+      setToast(`${inr.format(paidNow)} paid for ${result.bill.serialNumber}; ${inr.format(outstandingAmount(result.bill))} left`);
     } catch (paymentError) {
       setError(paymentError instanceof Error ? paymentError.message : "Unable to record payment.");
     } finally {
@@ -879,6 +942,7 @@ export default function BillingApp() {
   }
   function go(next: View) {
     if (next === "audit" && data?.user.role !== "Admin") return;
+    if (next === "ledger") setFilters(defaultFilters);
     setView(next); setMobileNav(false); setError("");
   }
   function openVoucherPage(bill: Bill) {
@@ -920,7 +984,7 @@ export default function BillingApp() {
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
         <div className="brand-lockup"><span className="brand-mark">AD</span><span><strong>Almerio</strong><small>Billing Desk</small></span></div>
         <nav><p>WORKSPACE</p>{nav.filter((item) => !item.adminOnly || data.user.role === "Admin").map(({ id, label, icon: Icon }) => (
-          <button key={id} className={view === id ? "active" : ""} onClick={() => go(id)}><Icon size={18} />{label}{id === "ledger" && <em>{data.bills.length}</em>}{id === "history" && <em>{data.paymentHistory.length}</em>}</button>
+          <button key={id} className={view === id ? "active" : ""} onClick={() => go(id)}><Icon size={18} />{label}{id === "ledger" && <em>{data.bills.filter((bill) => outstandingAmount(bill) > 0).length}</em>}{id === "history" && <em>{data.bills.length}</em>}</button>
         ))}</nav>
         <div className="sidebar-foot">
           <div className="security-card"><ShieldCheck size={19} /><div><strong>Local &amp; protected</strong><small>{data.user.role === "Admin" ? "Audit chain enabled" : "Role protection enabled"}</small></div></div>
@@ -932,7 +996,7 @@ export default function BillingApp() {
         <header className="topbar">
           <button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={21} /></button>
           <div><h1>{pageTitle[view][0]}</h1><p>{pageTitle[view][1]}</p></div>
-          <div className="top-actions"><span className="role-badge"><ShieldCheck size={15} />{data.user.role}</span><button className="secondary-button hide-mobile" onClick={() => setExportOpen(true)} disabled={!filteredBills.length}><Download size={17} />Export</button><button className="primary-button" onClick={() => go("new-bill")}><Plus size={18} />New bill</button></div>
+          <div className="top-actions"><span className="role-badge"><ShieldCheck size={15} />{data.user.role}</span><button className="secondary-button hide-mobile" onClick={() => setExportOpen(true)} disabled={!exportBills.length}><Download size={17} />Export</button><button className="primary-button" onClick={() => go("new-bill")}><Plus size={18} />New bill</button></div>
         </header>
         {error && <div className="page-alert"><CircleAlert size={17} /><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={16} /></button></div>}
 
@@ -1010,13 +1074,13 @@ export default function BillingApp() {
 
         {view === "vouchers" && <VoucherWorkspace bills={data.bills} selectedId={voucherPageBillId} onSelect={setVoucherPageBillId} onCreate={() => go("new-bill")} />}
 
-        {view === "history" && <PaymentHistoryView payments={data.paymentHistory} />}
+        {view === "history" && <PaymentHistoryView payments={data.paymentHistory} bills={data.bills} />}
 
         {view === "ledger" && <div className="page-content">
-          <div className="ledger-toolbar"><Filters compact filters={filters} setFilters={setFilters} bills={data.bills} /><div>{data.user.role === "Admin" && <button className="danger-outline-button" onClick={() => setDeleteTarget("all")} disabled={!data.bills.length}><Trash2 size={17} />Clear ledger</button>}<button className="secondary-button" onClick={() => setFilters(defaultFilters)}><Filter size={17} />Reset</button><button className="primary-button" onClick={() => setExportOpen(true)} disabled={!filteredBills.length}><Download size={17} />Export {filteredBills.length}</button></div></div>
-          <div className="ledger-printbar"><div><Printer size={17} /><span><strong>Print bills</strong><small>Each print job opens in a new tab. Use Paid, Part-paid, or Due filters before printing the current view.</small></span></div><div><button className="primary-button" disabled={!selectedBills.length} onClick={() => openBillPrintTab(selectedBills)}><Printer size={16} />Print selected ({selectedBills.length})</button><button className="secondary-button" disabled={!filteredBills.length} onClick={() => openBillPrintTab(filteredBills)}><Printer size={16} />Print current view ({filteredBills.length})</button></div></div>
-          <div className="ledger-stats"><span><b>{filteredBills.length}</b> records</span><span><i className="paid-dot" /><b>{filteredBills.filter((bill) => billPaymentState(bill) === "Paid").length}</b> paid</span><span><i className="partial-dot" /><b>{filteredBills.filter((bill) => billPaymentState(bill) === "Partial").length}</b> part-paid</span><span><i className="due-dot" /><b>{filteredBills.filter((bill) => billPaymentState(bill) === "Due").length}</b> due</span><span className="ledger-total">Paid {inr.format(totals.paid)} · Left {inr.format(totals.due)}</span></div>
-          <section className="panel ledger-panel"><BillTable bills={filteredBills} onVoucher={openVoucherPage} onStatus={setPaymentTarget} onPrint={(bill) => openBillPrintTab([bill])} selectedIds={selectedBillIds} onSelect={toggleBillSelection} onSelectAll={toggleAllVisible} onDelete={data.user.role === "Admin" ? setDeleteTarget : undefined} showDueAmount /></section>
+          <div className="ledger-toolbar"><Filters compact filters={filters} setFilters={setFilters} bills={data.bills} /><div>{data.user.role === "Admin" && <button className="danger-outline-button" onClick={() => setDeleteTarget("all")} disabled={!data.bills.length}><Trash2 size={17} />Clear ledger</button>}<button className="secondary-button" onClick={() => setFilters(defaultFilters)}><Filter size={17} />Reset</button><button className="primary-button" onClick={() => setExportOpen(true)} disabled={!activeLedgerBills.length}><Download size={17} />Export {activeLedgerBills.length}</button></div></div>
+          <div className="ledger-printbar"><div><Printer size={17} /><span><strong>Active bills only</strong><small>Fully paid bills move out of the ledger and remain available in Payment History.</small></span></div><div><button className="primary-button" disabled={!selectedLedgerBills.length} onClick={() => openBillPrintTab(selectedLedgerBills)}><Printer size={16} />Print selected ({selectedLedgerBills.length})</button><button className="secondary-button" disabled={!activeLedgerBills.length} onClick={() => openBillPrintTab(activeLedgerBills)}><Printer size={16} />Print current view ({activeLedgerBills.length})</button></div></div>
+          <div className="ledger-stats"><span><b>{activeLedgerBills.length}</b> active records</span><span><i className="partial-dot" /><b>{activeLedgerBills.filter((bill) => billPaymentState(bill) === "Partial").length}</b> part-paid</span><span><i className="due-dot" /><b>{activeLedgerBills.filter((bill) => billPaymentState(bill) === "Due").length}</b> unpaid</span><span className="ledger-total">Outstanding {inr.format(activeLedgerBills.reduce((sum, bill) => sum + outstandingAmount(bill), 0))}</span></div>
+          <section className="panel ledger-panel"><BillTable bills={activeLedgerBills} onVoucher={openVoucherPage} onStatus={setPaymentTarget} onPrint={(bill) => openBillPrintTab([bill])} selectedIds={selectedBillIds} onSelect={toggleBillSelection} onSelectAll={toggleAllVisible} onDelete={data.user.role === "Admin" ? setDeleteTarget : undefined} showDueAmount /></section>
         </div>}
 
         {view === "excel-chart" && <ExcelBillChart bills={data.bills} onSave={updateBill} />}
@@ -1028,7 +1092,7 @@ export default function BillingApp() {
         {view === "users" && data.user.role === "Admin" && <UserManagement data={data} reload={loadData} notify={setToast} />}
       </main>
       {toast && <div className="toast"><Check size={17} />{toast}</div>}
-      {exportOpen && <ExportDialog bills={filteredBills} onClose={() => setExportOpen(false)} />}
+      {exportOpen && <ExportDialog bills={exportBills} onClose={() => setExportOpen(false)} />}
       {paymentTarget && <PaymentUpdateDialog bill={paymentTarget} busy={paymentSaving} onClose={() => setPaymentTarget(null)} onSave={recordPayment} />}
       {deleteTarget && <DeleteConfirm target={deleteTarget} totalBills={data.bills.length} busy={deleting} onCancel={() => setDeleteTarget(null)} onConfirm={confirmDelete} />}
     </div>
